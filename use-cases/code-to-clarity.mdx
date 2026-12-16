@@ -16,7 +16,7 @@ Engineering teams inherit legacy systems with no documentation, no owner context
 
 Ingests an unfamiliar codebase and produces grounded intelligence:
 
-- Structured CODE_MAP - modules, dependencies, entry points
+- Symbol index - modules, dependencies, entry points, queried through the `codemap` tool
 - Dependency graph - what calls what
 - Dead code report - symbols with no callers
 - Context-aware Q&A grounded in real symbols and file relationships
@@ -25,7 +25,7 @@ Ingests an unfamiliar codebase and produces grounded intelligence:
 
 ```
 activate nablr
-Set agent to discovery. Scan this codebase and generate a CODE_MAP
+Set agent to discovery. Scan this codebase and confirm the codemap index is current
 ```
 
 For a legacy system with no docs:
@@ -44,7 +44,7 @@ Which modules have the highest coupling?
 
 ## <Icon icon="file-check" /> Expected Output
 
-- `codemap/CODE_MAP.md` - structured map of the codebase
+- `codemap` index - queryable symbols, callers and entry points (built by `generate_codemap`, nothing written to the project)
 - `docs/ARCHITECTURE.md` - inferred architecture overview
 - `FEATURES.md` - feature list derived from code
 - Dead code report - safe-to-delete candidates
@@ -56,4 +56,4 @@ Which modules have the highest coupling?
 - M&A technical audits
 - New CTOs assessing inherited platforms
 
-<Note>Compass needs a licence key to generate a CODE_MAP. Get one at [nablr.dev](https://nablr.dev).</Note>
+<Note>Compass needs a licence key to build the codemap index. Get one at [nablr.dev](https://nablr.dev).</Note>

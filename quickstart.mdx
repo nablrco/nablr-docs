@@ -161,7 +161,7 @@ to match AVAILABLE_AGENTS/ScanTargetAction's real sizes. */}
 |---------|----------------|
 | 12 built-in scanners | ✅ |
 | Workflow tools | ✅ |
-| Codebase mapping (CODE_MAP) | ✅ |
+| Codebase symbol index (`codemap`) | ✅ |
 | SDLC persona prompts | 18 (all) |
 | Rule files & language/framework configs | Ships in every install, plus server-fetched freshness |
 | Offline asset cache | ✅ |
@@ -206,7 +206,7 @@ Pick the problem that matches your situation:
 ## <Icon icon="workflow" /> Full SDLC workflow
 
 ```
-1. Set agent to discovery       → scan codebase, generate CODE_MAP
+1. Set agent to discovery       → scan codebase, confirm the codemap index
 2. Set agent to product_manager → write requirements with testable AC
 3. Set agent to qa_lead         → validate AC before development
 4. Set agent to architect       → design boundaries and integration points

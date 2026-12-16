@@ -17,7 +17,7 @@ Every persona prompt requires a licence key. Without one, a call returns the pur
 
 | Agent | Persona | Role |
 |-------|---------|------|
-| `discovery` | Code Archaeologist | Brownfield scanning, CODE_MAP generation |
+| `discovery` | Code Archaeologist | Brownfield scanning, codemap index check |
 | `product_manager` | Technical Product Visionary | Requirements, user stories, acceptance criteria |
 | `qa_lead` | Requirements Integrity Strategist | Validates AC *before* development begins |
 | `specifier` | Spec Author | Detailed technical specifications from AC |
@@ -44,6 +44,18 @@ Every persona prompt requires a licence key. Without one, a call returns the pur
 | `migration_planner` | Migration Strategist | Database and service migration planning |
 | `parity_tester` | Parity Validator | Legacy vs new system equivalence testing |
 | `cutover_engineer` | Cutover Specialist | Go-live sequencing and rollback planning |
+
+## Effort per role
+
+Guidance, not enforced. Thinking tokens are billed as output, so spend reasoning effort where judgement decides the result and keep it low where the role follows a table.
+
+| Effort | Agents |
+|--------|--------|
+| High | `forensic_engineer`, `strategist`, `architect`, `security_owner`, `pr_reviewer`, `cutover_engineer` |
+| Medium | `developer`, `tester`, `specifier`, `qa_lead`, `test_designer`, `impact_architect`, `migration_planner`, `parity_tester` |
+| Low or medium | `scrum_master`, `product_manager` (intake), `discovery`, `platform_engineer` |
+
+Set the effort in your client's model or agent settings, where it offers one.
 
 ## <Icon icon="terminal" /> Invoking an agent
 

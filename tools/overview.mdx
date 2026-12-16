@@ -1,10 +1,10 @@
 ---
 title: Tools
-description: 36 MCP tools - quality scanners, SDLC workflow orchestration, and codebase mapping
+description: 37 MCP tools - quality scanners, SDLC workflow orchestration, and codebase mapping
 icon: wrench
 ---
 
-nablr exposes 36 MCP tools. Most run entirely locally (no network call, no key
+nablr exposes 37 MCP tools. Most run entirely locally (no network call, no key
 required); a few dispatchers group related behavior behind an `action`,
 `target`, or `event` parameter instead of one tool per verb. Every tool name
 and action value on this page is read directly from the server's tool
@@ -28,19 +28,37 @@ registry — see [Usage](#usage) for how that's kept honest.
 | `docs` | Missing or stale documentation | `scan(target="docs", directory="src/")` |
 | `ai_patterns` | AI-generated code smells, test anti-patterns | `scan(target="ai_patterns", file_path="src/app.py")` |
 | `security` | Hardcoded secrets, injection risks, insecure patterns | `scan(target="security", directory=".")` |
-| `codemap_freshness` | Stale `CODE_MAP.md` vs. current file tree | `scan(target="codemap_freshness", directory=".")` |
 | `migration_readiness` | Assess a module's readiness for a planned migration | `scan(target="migration_readiness", directory="src/")` |
-| `full_suite` | Bounded run of the Mandatory Tooling gate (ruff/pyright/lint/tsc/build) | `scan(target="full_suite", directory=".")` |
+| `tests` | Bounded run of the project tests and the Mandatory Tooling gate (ruff/pyright/lint/tsc/build). `diff_scope=true` runs the changed files and the tests that read them, `false` runs the whole suite; the report names which. `full_suite` is an alias | `scan(target="tests", directory=".")` |
+| `gate_integrity` | Diff hunks that weaken gates (removed tests, suppression pragmas, relaxed thresholds, CI skips, swallowed exceptions, regenerated snapshots) | `scan(target="gate_integrity", directory=".")` |
 
 Pass `mode="migration"` with `target="health"` to activate migration-intent
 detection. Pass `diff_scope=true`/`false` to force diff-only or whole-repo
-scope on `health`/`security`/`full_suite` (auto-resolved from story context
-when omitted).
+scope on `health`/`security`/`tests` (auto-resolved from story context
+when omitted). An explicit `diff_scope=true` that finds no story diff runs
+nothing and returns a notice; it never becomes a silent whole-repo run.
+
+## <Icon icon="list-checks" /> Debt triage — `debt`
+
+<Card title="debt(action, ...)" icon="list-checks">
+  Gives each Open row of `docs/debt_ledger.md` one triage state, keeps a rejected finding from being logged again, and closes rows whose target is gone.
+</Card>
+
+| `action` | What it does | Example |
+|---|---|---|
+| `triage` | Set one row's state: `needs-triage`, `needs-info`, `ready-for-agent` (needs a brief), `ready-for-human` or `wontfix` (needs a reason; closes the row). Moving a row to `ready-for-agent` or `wontfix` records a user decision, gated by `decision(kind="debt")` | `debt(action="triage", debt_id="DEBT-1a2b3c4d", state="ready-for-agent", brief="...")` |
+| `migrate_records` | Run once on a repo that still tracks `docs/debt_ledger.md`: moves its rows into `docs/debt_records/` (scanner rows from disposable clones are folded into one entry per file and rule), untracks the ledger and removes the `merge=union` attribute. A second run changes nothing. | `debt(action="migrate_records")` |
+| `migrate` | Retired: the ledger is generated from `docs/debt_records/`; the call points to `migrate_records`. | `debt(action="migrate")` |
+| `close` | Close an open row whose target is gone or fixed. Needs `evidence` (1 to 1000 characters). Status becomes `Resolved (obsolete, <date>)` and the Triage cell empties; the evidence is added to the record history. It keeps no wontfix memory, so a later finding at the same path is still reported. Closing records a user decision, gated by `decision(kind="debt")` | `debt(action="close", debt_id="DEBT-1a2b3c4d", evidence="file removed in the codemap retirement")` |
+| `sweep` | Verify every Open `needs-triage` row against the code: a verified missing fact (path gone, line past the end of the file, a `complexity` finding back within the limits) moves the row to `needs-info` and a reproducing finding gets a proposed brief. It never sets `ready-for-agent`, `wontfix` or a closed status; those stay user decisions. A row it cannot judge keeps its state and the answer carries a warning code. `log(event="debt")` runs the same check for the row it writes | `debt(action="sweep")` |
+| `queue` | List the Open rows whose record holds a proposed brief or close candidate, Critical first; changes nothing. Approve a proposed brief with `debt(action="triage", state="ready-for-agent")` and no `brief` | `debt(action="queue")` |
+
+A fix session declares only `ready-for-agent` rows that have a brief. Briefs, wontfix reasons and close evidence live in `docs/debt_triage/<debt id>.md`.
 
 ## <Icon icon="wand-sparkles" /> Remediation — `remediate`
 
 <Card title="remediate(action, ...)" icon="wand-sparkles">
-  Turns a `scan` report into an autonomous or approved fix plan.
+  Turns a `scan` report into a fix plan that the user approves before any edit.
 </Card>
 
 | `action` | What it does | Example |
@@ -49,9 +67,13 @@ when omitted).
 | `state` | Show current remediation session progress | `remediate(action="state", session_id="...")` |
 | `execute` | Return the ordered work plan for a tier | `remediate(action="execute", tier="tier1")` |
 | `approve` | Approve a Tier 2 batch (requires human sign-off) | `remediate(action="approve", session_id="...")` |
-| `defer` | Defer one violation to `TECH_DEBT.md` instead of fixing | `remediate(action="defer", violation_id="...", reason="...")` |
+| `defer` | Defer one violation to `debt_ledger.md` instead of fixing | `remediate(action="defer", violation_id="...", reason="...")` |
 | `update` | Mark violations `auto_fixed`/`failed` after fixes land | `remediate(action="update", violation_ids=["..."], status="auto_fixed")` |
 | `complete` | Close the session after PR Reviewer gate passes | `remediate(action="complete", session_id="...")` |
+
+Without `session_id`, a call uses the newest open session of the active story. Pass `session_id` when no story is active or the session was started for another story.
+
+A scan with no active story starts a session with no story, shown as `(no story)`. Starting a session retires the older sessions of the same story and directory that have no progress and have been idle for at least one hour, so a session id stays valid for at least an hour after its scan, even when newer scans of the same story and directory exist. After that, use the session id the newest scan returns.
 
 ## <Icon icon="workflow" /> Workflow orchestration — `workflow`
 
@@ -69,13 +91,19 @@ when omitted).
 | `parallel_complete` | Signal one parallel-track agent's completion | `workflow(action="parallel_complete", story_id="STORY-001", agent="tester", status="passed")` |
 | `fix_flow` | Start a fix-flow session, activates `forensic_engineer` | `workflow(action="fix_flow", file_path="src/app.py", error_description="500 on login")` |
 | `complete_fix_flow` | Close a fix-flow session, activates `scrum_master` | `workflow(action="complete_fix_flow", story_id="FIX-...")` |
+| `abandon_fix_flow` | Close a fix-flow session that has nothing to review (RCA only), removing its worktree only if provably empty | `workflow(action="abandon_fix_flow", story_id="FIX-...", error_description="RCA only")` |
 | `complete` | Close out a finished story's workflow | `workflow(action="complete", story_id="STORY-001")` |
 | `validate_story_file` | Confirm a story markdown/JSON pair exists and parses | `workflow(action="validate_story_file", story_id="STORY-001")` |
 | `validate_and_advance` | Validate the current phase's artifact and advance | `workflow(action="validate_and_advance", story_id="STORY-001", next_phase="developer")` |
 | `merge_back` | Merge a story's isolated worktree branch back and clean up | `workflow(action="merge_back", story_id="STORY-001")` |
+| `seal` | After the one commit and before `merge_back`: build the story squashed onto `dev`, run every check on that merge result and sign a record `merge_back` requires. A long call backed by a scan job (a retry joins it); sessions started before the seal existed answer "no seal required" | `workflow(action="seal", story_id="FIX-...")` |
 | `repair` | Repair a corrupted/inconsistent workflow state record | `workflow(action="repair", story_id="STORY-001")` |
 | `revert_phase` | Revert to the adjacent predecessor phase | `workflow(action="revert_phase", story_id="STORY-001", phase="developer")` |
 | `pr_review_flow` | Standalone, read-only, diff-scoped review of any PR by number — no story lineage required | `workflow(action="pr_review_flow", pr_owner="acme", pr_repo="app", pr_number=42)` |
+| `plan_link` | Link a fix session to one increment of a multi-increment fix plan (`docs/plans/PLAN-{id}.md`) before its RCA; its FIXSPEC, review and close are then checked against that increment's FRs | `workflow(action="plan_link", story_id="FIX-...", plan_id="FIX-...", increment="2")` |
+| `debt_link` | Declare the ledger debt rows a fix session closes (also `fix_flow(debt_ids=...)`); close each with `log(event="resolution", target_type="debt", story_id="FIX-...")` before the review, and the close, preflight and seal refuse while one is open | `workflow(action="debt_link", story_id="FIX-...", debt_ids="DEBT-1a2b3c4d")` |
+| `debt_unlink` | Withdraw a debt declaration made by mistake with `debt_link`; the ledger row is untouched, and a row already closed is refused | `workflow(action="debt_unlink", story_id="FIX-...", debt_ids="DEBT-1a2b3c4d")` |
+| `preflight` | Read-only list of every cheap closing check that would refuse the story (test guard, debt ratchet, ledger, gate policy, src/tests presence, complexity, missing tokens). Run it before the first scan; scans of a story append the same list | `workflow(action="preflight", story_id="FIX-...")` |
 
 `override=true` on `validate_and_advance` forces a non-adjacent phase jump
 (logs an L2 escalation; never bypasses artifact/blocker checks).
@@ -93,7 +121,7 @@ when omitted).
 ## <Icon icon="user-check" /> Agent control — `agent`
 
 <Card title="agent(action, name, ...)" icon="user-check">
-  List, activate, identify, or gate-check a persona.
+  List, activate, identify, or gate-check a persona, or fetch one on-demand rule.
 </Card>
 
 | `action` | What it does | Example |
@@ -102,6 +130,7 @@ when omitted).
 | `activate` | Activate an agent by name or number (this is the replacement for the old `set_active_agent`) | `agent(action="activate", name="developer")` |
 | `identify` | Suggest which agent best fits a free-text task description | `agent(action="identify", context="fix a 500 error on login")` |
 | `check` | Check whether an agent's activation prerequisites are met, without activating it | `agent(action="check", name="architect")` |
+| `rule` | Return one rule's text, for on-demand rules a persona names but does not load | `agent(action="rule", name="quality/project_documentation.md")` |
 
 `force=true` on `activate` bypasses the artifact-prerequisites gate (logs an
 escalation). `story_id` on `activate`/`check` gates against a specific story
@@ -128,9 +157,6 @@ instead of the session's active-story pointer.
 | `graph_html` | Render an interactive HTML graph viewer to `nablr-reports/graph.html` | `context(action="graph_html", directory=".")` |
 | `graph_watch` | Start a file watcher that incrementally updates the graph | `context(action="graph_watch", directory=".")` |
 | `graph_watch_stop` | Stop a running graph file watcher | `context(action="graph_watch_stop", directory=".")` |
-
-`manage_context(action, ...)` is a lighter standalone tool exposing only the
-`add`/`get`/`clear` behavior above, for callers that don't need the graph.
 
 ## <Icon icon="lightbulb" /> Pattern memory — `pattern`
 
@@ -177,7 +203,35 @@ instead of the session's active-story pointer.
 | Tool | What it does | Example |
 |---|---|---|
 | `check_testing_capabilities` | Detect available testing tools (Playwright MCP, pytest) for a story | `check_testing_capabilities(story_id="STORY-001")` |
-| `defer_e2e_testing` | Formally defer E2E testing to `TECH_DEBT.md` (requires `confirmed=true` after user approval) | `defer_e2e_testing(story_id="STORY-001", reason="no UI surface", confirmed=true)` |
+| `defer_e2e_testing` | Formally defer E2E testing to `debt_ledger.md` (requires `confirmed=true` after user approval) | `defer_e2e_testing(story_id="STORY-001", reason="no UI surface", confirmed=true)` |
+
+## <Icon icon="scale-balanced" /> Decision Gate — `decision`
+
+<Card title="decision" icon="scale-balanced">
+  Every option set shown to you first passes a validated strategy. A choice
+  among viable approaches is refused until `nablr-reports/strategy-<id>.md`
+  exists and passes `validate(role="strategist")`. Any role that needs your input
+  hands the strategist its question and facts first; the strategist answers from
+  the code, docs or web when it can, and otherwise returns one precise question.
+  This works in every MCP client, which also shows the same rule as the server's
+  own instructions at session start.
+
+  `debt` (`ready-for-agent`, `wontfix`, `close`), `defer_e2e_testing` with
+  `confirmed=true`, every one of the sixteen waiver tokens and `test_change_justified`
+  granted with `log(event="artifact")`, and `remediate` (`approve`, tier 1 `execute`) refuse
+  until the decision log holds your recorded answer. `debt` and `log` take it as
+  `decision_id`; one recorded answer covers every waiver grant under its id until
+  a newer ask opens.
+  Limit: an ask that an AI client composes with its own tools, such as a next-step
+  box or a question tool, is outside nablr's reach. The server instructions and
+  `decision(action="report")` are the reach there.
+</Card>
+
+| `action` | What it does | Example |
+|---|---|---|
+| `present` | Classify the question; for a decision, require the validated strategy and return its options, recommended first | `decision(action="present", story_id="FIX-001", kind="waiver", question="...")` |
+| `record` | Store your answer against the options that were presented | `decision(action="record", story_id="FIX-001", kind="waiver", answer="C")` |
+| `report` | Count option sets with and without a strategy reference, and the writes of the tools above that passed or were refused for want of a recorded decision | `decision(action="report", story_id="FIX-001")` |
 
 ## <Icon icon="sitemap" /> Requirements hierarchy — `create_story` / `create_epic` / `create_feature`
 
@@ -199,8 +253,10 @@ instead of the session's active-story pointer.
 
 | Tool | What it does | Example |
 |---|---|---|
-| `generate_codemap` | Auto-document directory structure to `codemap/CODE_MAP.md` | `generate_codemap(directory=".")` |
-| `generate_features` | Infer `FEATURES.md` from an existing `codemap/` | `generate_features(directory=".")` |
+| `codemap` | Query the project symbol index: `find`, `outline`, `callers`, `callees`, `impact`, `why`, `overview`, `status` | `codemap(action="find", query="order_total")` |
+| `generate_codemap` | Build or refresh the symbol index and report its `build_state`, `file_count` and `extractor_revision`; writes no file into the project | `generate_codemap(directory=".")` |
+| `codemap_cleanup` | Remove the generated `codemap/` files that earlier releases wrote, once; refuses on uncommitted edits, copies a hand-edited map to `.nablr_cache/codemap-legacy-backup/` first, never commits | `codemap_cleanup(directory=".")` |
+| `generate_features` | Infer `FEATURES.md` from the codemap index units and their source documentation | `generate_features(directory=".")` |
 | `generate_agents_md` | Generate `AGENTS.md` with the nablr protocol and fix workflow | `generate_agents_md(directory=".")` |
 | `generate_requirements_index` | Generate `docs/requirements/INDEX.md` epic/status rollup | `generate_requirements_index(directory=".")` |
 | `audit_discovery` | Audit discovery artifacts for completeness/placement | `audit_discovery(directory=".")` |
@@ -215,7 +271,7 @@ instead of the session's active-story pointer.
 |---|---|---|
 | `generate_project_summary` | Generate `executive-summary.json` (score, debt, security, compliance) | `generate_project_summary(directory=".")` |
 | `generate_efficiency_report` | Write FPY, rework ratio, and cost trend to `nablr-reports/efficiency/` | `generate_efficiency_report(directory=".")` |
-| `log` | Audit-log a state change: `escalation`, `ownership`, `replan`, `debt`, `phase`, `artifact`, `resolution` | `log(event="phase", story_id="STORY-001", phase="developer", outcome="passed", next_phase="pr_reviewer")` |
+| `log` | Audit-log a state change: `escalation`, `ownership`, `replan`, `debt`, `phase`, `artifact`, `resolution`. A `debt` of type `test_failure` takes the failing test as `path::test_name`; `scan(target="debt")` re-runs those rows | `log(event="phase", story_id="STORY-001", phase="developer", outcome="passed", next_phase="pr_reviewer")` |
 
 ## <Icon icon="shield-check" /> Quality gate & blockers
 
@@ -253,7 +309,7 @@ Scan this directory for technical debt
 ```
 
 ```
-Generate a codemap for src/
+Refresh the codemap index for src/
 ```
 
 ```
